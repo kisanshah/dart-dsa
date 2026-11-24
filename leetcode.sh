@@ -19,6 +19,7 @@ case "$URL" in
 esac
 
 SLUG=$(printf '%s' "$URL" | sed -E 's|.*/problems/([^/?#]+).*|\1|')
+FILE_NAME=$(printf '%s' "$SLUG" | tr '-' '_')
 
 echo "Fetching: $SLUG"
 
@@ -43,7 +44,6 @@ DATA=$(curl -s 'https://leetcode.com/graphql/' \
     --data "$PAYLOAD")
 
 TITLE=$(printf '%s' "$DATA" | jq -r '.data.question.title // empty')
-CONTENT=$(printf '%s' "$DATA" | jq -r '.data.question.content // empty')
 TESTCASES=$(printf '%s' "$DATA" | jq -r '.data.question.exampleTestcases // empty')
 DART_CODE=$(printf '%s' "$DATA" | jq -r '.data.question.codeSnippets // [] | map(select(.langSlug == "dart")) | .[0].code // empty')
 
@@ -52,33 +52,10 @@ if [ -z "$TITLE" ]; then
     exit 1
 fi
 
-if [ -z "$CONTENT" ]; then
-    echo "Warning: no description returned (premium problem?)."
-fi
-
 if [ -z "$DART_CODE" ]; then
     echo "Dart code snippet unavailable."
     exit 1
 fi
-
-# Convert LeetCode's HTML description to plain text
-clean_html() {
-    perl -0pe '
-        s{</(p|li|pre|ul|ol|div)>}{\n}gi;
-        s{<br\s*/?>}{\n}gi;
-        s{<[^>]+>}{}g;
-        s{&nbsp;}{ }g;
-        s{&lt;}{<}g;
-        s{&gt;}{>}g;
-        s{&quot;}{"}g;
-        s{&#39;}{\x27}g;
-        s{&amp;}{&}g;
-        s{\*/}{* /}g;
-        s{\n{3,}}{\n\n}g;
-    '
-}
-
-DESCRIPTION=$(printf '%s\n' "$CONTENT" | clean_html)
 
 # Parse the method signature from the Dart stub: "<return type>TAB<name>TAB<params>"
 SIG=$(printf '%s\n' "$DART_CODE" | perl -ne '
@@ -152,17 +129,11 @@ $CALLS"
     fi
 fi
 
-OUTPUT="lib/${SLUG}.dart"
+mkdir -p lib
+OUTPUT="lib/${FILE_NAME}.dart"
 
 cat > "$OUTPUT" <<EOF
-/*
-Problem: $TITLE
-
-URL: $URL
-
-Problem Description:
-$DESCRIPTION
-*/
+// $URL
 
 void main(List<String> arguments) {
 $MAIN_BODY
